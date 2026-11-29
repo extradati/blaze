@@ -122,7 +122,7 @@ jobs:
           retention-days: 14
 
   deploy-web:
-    name: Web deploy (${{ needs.meta.outputs.web_env }})
+    name: Web deploy
     needs: [meta, web]
     # Skipped until the server is set up (repository variable DEPLOY_HOST).
     if: needs.meta.outputs.web_env != '' && vars.DEPLOY_HOST != ''
