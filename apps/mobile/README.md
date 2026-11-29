@@ -5,7 +5,7 @@ Expo app for web, Android and iOS. Use **npm** only (pnpm/yarn are blocked).
 ## Run locally
 
 ```sh
-cd 01.workspace/apps/mobile
+cd apps/mobile
 npm ci                       # install exact versions from package-lock.json
 npx expo start --web         # open http://localhost:8081
 ```
