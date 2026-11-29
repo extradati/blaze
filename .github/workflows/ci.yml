@@ -1,0 +1,239 @@
+# Build, test and release. See docs/releasing.md.
+#
+#   pull request to next  -> tests + "Blaze Dev" APK on pre-release "pr-<n>" (link posted on the PR)
+#   push to next          -> tests + "Blaze Dev" APK on pre-release "dev" + web deploy to dev
+#   tag v1.2.3 (on next)  -> tests + "Blaze" APK on release "v1.2.3"     + web deploy to prod
+
+name: CI
+
+on:
+  pull_request:
+    branches: [next]
+  push:
+    branches: [next]
+    tags: ["v*"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  meta:
+    name: Build info
+    runs-on: ubuntu-latest
+    outputs:
+      variant: ${{ steps.m.outputs.variant }}
+      version: ${{ steps.m.outputs.version }}
+      release_tag: ${{ steps.m.outputs.release_tag }}
+      release_title: ${{ steps.m.outputs.release_title }}
+      apk_name: ${{ steps.m.outputs.apk_name }}
+      web_env: ${{ steps.m.outputs.web_env }}
+      sha: ${{ steps.m.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: m
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          base=$(node -p "require('./app.json').expo.version")
+          sha7=${SHA::7}
+          if [ "$EVENT" = pull_request ]; then
+            variant=development; version="$base-pr$PR_NUMBER+$sha7"; web_env=""
+            tag="pr-$PR_NUMBER"; apk="blaze-pr-$PR_NUMBER-$sha7.apk"; title="PR #$PR_NUMBER test build ($sha7)"
+          elif [ "$REF_TYPE" = tag ]; then
+            if ! [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Release tags must look like v1.2.3 (got $REF_NAME)"; exit 1
+            fi
+            if ! git merge-base --is-ancestor "$SHA" origin/next; then
+              echo "::error::Tag $REF_NAME is not on branch next. Only tag commits that are on next."; exit 1
+            fi
+            variant=production; version="${REF_NAME#v}"; web_env=prod
+            tag="$REF_NAME"; apk="blaze-$REF_NAME.apk"; title="Blaze $REF_NAME"
+          else
+            variant=development; version="$base-next+$sha7"; web_env=dev
+            tag=dev; apk="blaze-next-$sha7.apk"; title="Dev build ($sha7)"
+          fi
+          {
+            echo "variant=$variant"; echo "version=$version"; echo "web_env=$web_env"
+            echo "release_tag=$tag"; echo "apk_name=$apk"; echo "release_title=$title"; echo "sha=$SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "### $title" >> "$GITHUB_STEP_SUMMARY"
+          echo "variant \`$variant\`, version \`$version\`" >> "$GITHUB_STEP_SUMMARY"
+
+  check:
+    name: Typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: apps/mobile/test-results
+          retention-days: 7
+
+  web:
+    name: Web build
+    needs: [meta, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_VARIANT: ${{ needs.meta.outputs.variant }}
+      APP_VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-${{ needs.meta.outputs.release_tag }}
+          path: apps/mobile/dist
+          retention-days: 14
+
+  deploy-web:
+    name: Web deploy (${{ needs.meta.outputs.web_env }})
+    needs: [meta, web]
+    # Skipped until the server is set up (repository variable DEPLOY_HOST).
+    if: needs.meta.outputs.web_env != '' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ needs.meta.outputs.web_env }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-${{ needs.meta.outputs.release_tag }}
+          path: dist
+      - name: Copy files to the server
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:${{ vars.DEPLOY_PATH }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -az --delete-after -e "ssh -i ~/.ssh/deploy_key" dist/ "$TARGET/"
+
+  android:
+    name: Android build
+    needs: [meta, check]
+    # PRs from forks get no secrets, so they only get the tests above.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # create releases
+      pull-requests: write # comment the download link on the PR
+    env:
+      APP_VARIANT: ${{ needs.meta.outputs.variant }}
+      APP_VERSION: ${{ needs.meta.outputs.version }}
+      APP_BUILD_NUMBER: ${{ github.run_number }}
+      APK_NAME: ${{ needs.meta.outputs.apk_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm ci
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build APK
+        working-directory: apps/mobile/android
+        # arm64 only: covers practically every phone from the last ~8 years and halves build time.
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          unsigned=android/app/build/outputs/apk/release/app-release.apk
+          out="$RUNNER_TEMP/$APK_NAME"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" "$unsigned"
+            rm "$RUNNER_TEMP/release.jks"
+            "$tools/apksigner" verify "$out"
+          elif [ "$APP_VARIANT" = production ]; then
+            echo "::error::Prod builds must be signed. Add the ANDROID_* secrets (see docs/releasing.md)."; exit 1
+          else
+            echo "::warning::No signing key in secrets yet: this APK is signed with the shared debug key."
+            cp "$unsigned" "$out"
+          fi
+          echo "APK_PATH=$out" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APK_NAME }}
+          path: ${{ env.APK_PATH }}
+          retention-days: 14
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.meta.outputs.release_tag }}
+          TITLE: ${{ needs.meta.outputs.release_title }}
+          SHA: ${{ needs.meta.outputs.sha }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            gh release create "$TAG" "$APK_PATH" --verify-tag --title "$TITLE" --generate-notes
+          else
+            # pr-<n> and dev are rolling pre-releases: replace the previous build.
+            gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+            gh release create "$TAG" "$APK_PATH" --prerelease --target "$SHA" --title "$TITLE" \
+              --notes "Blaze Dev $APP_VERSION, built from $SHA. Test build: installs as a separate \"Blaze Dev\" app."
+          fi
+      - name: Post download link on the PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ needs.meta.outputs.release_tag }}/${{ env.APK_NAME }}
+        run: |
+          gh pr comment "$PR" --edit-last --create-if-none --body "📱 **Test APK** for \`$APP_VERSION\`: [$APK_NAME]($URL)
+
+          Installs as **Blaze Dev**, next to the prod app. Updated on every push to this PR."
