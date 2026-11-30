@@ -124,29 +124,37 @@ jobs:
   deploy-web:
     name: Web deploy
     needs: [meta, web]
-    # Skipped until the server is set up (repository variable DEPLOY_HOST).
-    if: needs.meta.outputs.web_env != '' && vars.DEPLOY_HOST != ''
+    if: needs.meta.outputs.web_env != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ${{ needs.meta.outputs.web_env }}
+    environment:
+      name: ${{ needs.meta.outputs.web_env }}
+      url: ${{ steps.deploy.outputs.static_web_app_url }}
     defaults:
       run:
         working-directory: .
     steps:
-      - uses: actions/download-artifact@v8
+      # Each environment (dev, prod) has its own Azure Static Web App and deploy token.
+      - id: token
+        env:
+          TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No AZURE_STATIC_WEB_APPS_API_TOKEN in this environment yet: web deploy skipped."; fi
+      - if: steps.token.outputs.ok
+        uses: actions/download-artifact@v8
         with:
           name: web-${{ needs.meta.outputs.release_tag }}
           path: dist
-      - name: Copy files to the server
-        env:
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:${{ vars.DEPLOY_PATH }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          rsync -az --delete-after -e "ssh -i ~/.ssh/deploy_key" dist/ "$TARGET/"
+      - id: deploy
+        if: steps.token.outputs.ok
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: dist
+          skip_app_build: true
+          skip_api_build: true
 
   android:
     name: Android build
@@ -175,6 +183,16 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v6
+      # Gradle would download these mid-build, and that download sometimes fails.
+      # Versions come from the build log; if Expo changes them, Gradle still installs the new ones itself.
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for try in 1 2 3; do
+            "$sdkmanager" --install "ndk;27.1.12297006" "cmake;3.22.1" > /dev/null && exit 0
+            echo "::warning::Install try $try failed, retrying"; sleep 15
+          done
+          exit 1
       - run: npm ci
       - name: Generate the Android project
         run: npx expo prebuild --platform android --no-install

@@ -5,8 +5,8 @@ Everything runs in GitHub Actions (`.github/workflows/ci.yml`). Two environments
 | Trigger | Checks | Android | Web |
 |---|---|---|---|
 | Pull request to `next` | typecheck + e2e | "Blaze Dev" APK on pre-release `pr-<n>`, link posted on the PR | build only |
-| Push / merge to `next` | typecheck + e2e | "Blaze Dev" APK on pre-release `dev` | deployed to dev |
-| Tag `v1.2.3` on `next` | typecheck + e2e | "Blaze" APK on release `v1.2.3` | deployed to prod |
+| Push / merge to `next` | typecheck + e2e | "Blaze Dev" APK on pre-release `dev` | deployed to Azure dev |
+| Tag `v1.2.3` on `next` | typecheck + e2e | "Blaze" APK on release `v1.2.3` | deployed to Azure prod |
 
 - **Dev and prod are separate apps** (`extradati.blaze.dev` "Blaze Dev" and `extradati.blaze` "Blaze"), so both fit on one phone. Set in `apps/mobile/app.config.js`; without `APP_VARIANT=production` you always get the dev app.
 - **Versions:** PR `1.0.0-pr12+a1b2c3d`, next `1.0.0-next+a1b2c3d`, tag `1.2.3`. The Android build number is the CI run number.
@@ -35,15 +35,9 @@ The tag must be on `next` and look like `v1.2.3`, or the build stops.
 Until these exist, dev APKs are signed with the shared Expo debug key (installable, but they can't update into properly signed builds later: uninstall "Blaze Dev" once). Prod builds fail without them.
 Never commit the `.jks` file (it's in `.gitignore`). Backups: password manager + one other place, not next to the password.
 
-### Web server (DigitalOcean VM)
-On the VM: `rsync` installed, a deploy user that owns one folder per environment, and the web server serving each folder on its domain with fallback to `index.html`. Don't cache `sw.js`.
+### Web hosting (Azure Static Web Apps)
+Two free Static Web Apps, one per environment: `blaze-web-dev` and `blaze-web-prod`, in resource group `blaze`. The site settings (fallback to `index.html`, no cache on `sw.js`) are in `apps/mobile/public/staticwebapp.config.json`, which ships inside the build.
 
-In GitHub (Settings → Secrets and variables → Actions):
-| Kind | Name | Value |
-|---|---|---|
-| Variable | `DEPLOY_HOST` | VM address. **Web deploys are skipped until this is set.** |
-| Variable | `DEPLOY_USER` | deploy user on the VM |
-| Secret | `DEPLOY_SSH_KEY` | private SSH key of the deploy user (make a new key just for this) |
-| Secret | `DEPLOY_KNOWN_HOSTS` | output of `ssh-keyscan <VM address>` |
-
-In Settings → Environments, create **dev** and **prod**, each with a variable `DEPLOY_PATH` (the folder on the VM). Optionally add yourself as required reviewer on **prod**.
+In GitHub, Settings → Environments, create **dev** and **prod**, each with a secret `AZURE_STATIC_WEB_APPS_API_TOKEN`: the deploy token of that environment's Static Web App. Get it with
+`az staticwebapp secrets list -n blaze-web-<env> -g blaze --query properties.apiKey -o tsv`.
+**Web deploys are skipped until the token exists.** Optionally add yourself as required reviewer on **prod**.
