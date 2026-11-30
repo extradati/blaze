@@ -24,12 +24,12 @@ The tag must be on `next` and look like `v1.2.3`, or the build stops.
 
 ## One-time setup
 
-### Android signing (repository secrets)
+### Android signing (repository secrets, and one variable)
 | Secret | Value |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | `base64 -i ~/blaze-signing/blaze-release.jks` |
 | `ANDROID_KEYSTORE_PASSWORD` | keystore password |
-| `ANDROID_KEY_ALIAS` | `blaze` |
+| `ANDROID_KEY_ALIAS` | `blaze` (a **variable**, not a secret: secret values are hidden as `***` in logs, which would hide every "blaze") |
 | `ANDROID_KEY_PASSWORD` | only if different from the keystore password |
 
 Until these exist, dev APKs are signed with the shared Expo debug key (installable, but they can't update into properly signed builds later: uninstall "Blaze Dev" once). Prod builds fail without them.
