@@ -8,6 +8,7 @@
 - **Tiles:** OpenTopoMap (free, no key, fair-use). Provider lives only in `src/features/map/config.ts`; move to MapTiler free tier or self-hosted tiles when traffic/offline requires.
 - **Offline:** web uses a service worker (`public/sw.js`, production only) + Cache Storage; native uses MapLibre offline packs. See features/06-offline.md.
 - **Native builds:** MapLibre needs a dev build (not Expo Go): `npx expo run:android|ios` or `eas build`.
+- **CI / releases:** GitHub Actions builds a "Blaze Dev" APK for every PR and merge to `next`, and a prod "Blaze" release for each `v*` tag. App identity per variant lives in `apps/mobile/app.config.js`. See releasing.md.
 
 ## Commands (in `apps/mobile`)
 `npm run web` · `npm run typecheck` (app + tests) · `npm run test:e2e` · `npm run build:web` (production web build in `dist/`) · `npm run serve:web` (serves `dist/` on :8082)
