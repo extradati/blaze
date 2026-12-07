@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/extradati/blaze/compare/v1.0.1...v1.1.0) (2026-12-07)
+
+
+### Features
+
+* show the app version ([#10](https://github.com/extradati/blaze/issues/10)) ([89799ba](https://github.com/extradati/blaze/commit/89799ba7483b3c45f99d3cd69edf09e601b05fe2))
+
 ## [1.0.1](https://github.com/extradati/blaze/compare/v1.0.0...v1.0.1) (2026-12-07)
 
 
