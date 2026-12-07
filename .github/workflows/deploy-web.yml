@@ -1,0 +1,76 @@
+# Web deploy, started by hand: Actions -> Web deploy -> Run workflow, pick a branch or tag.
+# Or: gh workflow run deploy-web.yml --ref <branch-or-tag>. See docs/releasing.md.
+#
+#   PR branch or next -> "Blaze Dev" build to environment dev (one shared site: last deploy wins)
+#   tag vX.Y.Z        -> "Blaze" build to environment prod, after a prod reviewer approves
+
+name: Web deploy
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web-${{ github.ref_type == 'tag' && 'prod' || 'dev' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+jobs:
+  meta:
+    name: Build info
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      variant: ${{ steps.m.outputs.variant }}
+      version: ${{ steps.m.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: m
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/scripts/build-info.sh
+
+  deploy:
+    name: Web deploy
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: ${{ github.ref_type == 'tag' && 'prod' || 'dev' }}
+      url: ${{ steps.deploy.outputs.static_web_app_url }}
+    env:
+      APP_VARIANT: ${{ needs.meta.outputs.variant }}
+      APP_VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      # Each environment (dev, prod) has its own Azure Static Web App and deploy token.
+      - id: token
+        env:
+          TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::No AZURE_STATIC_WEB_APPS_API_TOKEN in this environment."; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npm run build:web
+      - id: deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: apps/mobile/dist
+          skip_app_build: true
+          skip_api_build: true
