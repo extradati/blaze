@@ -2,7 +2,7 @@
 # Or: gh workflow run deploy-web.yml --ref <branch-or-tag>. See docs/releasing.md.
 #
 #   PR branch or next -> "Blaze Dev" build to environment dev (one shared site: last deploy wins)
-#   tag vX.Y.Z        -> "Blaze" build to environment prod, after a prod reviewer approves
+#   tag vX.Y.Z        -> "Blaze" build to environment prod (only v* tags allowed there)
 
 name: Web deploy
 
