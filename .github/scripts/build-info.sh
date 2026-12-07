@@ -36,9 +36,14 @@ else
   release_tag="pr-$pr"; apk="apk-$pr-$sha7.apk"; title="PR #$pr test build ($sha7)"
 fi
 
-# Only build commits whose checks passed.
-read -r status conclusion < <(gh api "repos/$GH_REPO/commits/$sha/check-runs?filter=latest" \
-  -q "[.check_runs[] | select(.name == \"$CHECK_NAME\")][0] | \"\(.status // \"none\") \(.conclusion // \"none\")\"" \
+# Only build commits whose checks passed. The same commit can have several runs (e.g. the push
+# to next and release-please's branch made at that commit), so one success is enough;
+# otherwise report the newest run.
+read -r status conclusion < <(gh api "repos/$GH_REPO/commits/$sha/check-runs?filter=all&per_page=100" \
+  -q "[.check_runs[] | select(.name == \"$CHECK_NAME\")]
+      | if length == 0 then \"none none\"
+        elif any(.conclusion == \"success\") then \"completed success\"
+        else max_by(.started_at) | \"\\(.status) \\(.conclusion // \"none\")\" end" \
   || echo "none none")
 case "$status/$conclusion" in
   completed/success) ;;
