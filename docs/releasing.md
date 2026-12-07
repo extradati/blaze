@@ -113,7 +113,7 @@ CI/CD changes are `ci: ...`, never `fix(ci): ...` (that would make a patch relea
    - Android → "Blaze" `apk-vX.Y.Z.apk` added to release `vX.Y.Z`.
    - Web deploy → `prod` site, live when the run ends.
 
-Released so far: `v1.0.0` (commit `9af7373`, before release-please; APK named `blaze-v1.0.0.apk`).
+Releases: `gh release list -R extradati/blaze`. `v1.0.0` (commit `9af7373`) was tagged by hand before release-please; its APK is named `blaze-v1.0.0.apk`. `v1.0.1` is the first made by release-please.
 
 ## Rolling back
 
@@ -124,4 +124,5 @@ Released so far: `v1.0.0` (commit `9af7373`, before release-please; APK named `b
 
 - `git fetch` / `git pull` fails with `would clobber existing tag` for `dev` or `pr-<n>` (only tags moved by the old `ci.yml`): run `git fetch --tags --force` once.
 - An **Android** run still going when its PR is merged republishes `pr-<n>` after `pr-cleanup.yml` has removed it. Delete it afterwards: `gh release delete pr-<n> --cleanup-tag --yes`.
+- **Android** and **Web deploy** at first show only `Build info` (~15 s). The second job (`Android build` / `Web deploy`) appears on the run page only after `Build info` has finished: nothing is waiting.
 - A commit that never ran CI (e.g. pushed with `[skip ci]`) can't be built or deployed: push again.
