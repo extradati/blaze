@@ -1,70 +1,89 @@
-# Releasing
+# Releasing (CI/CD)
 
-Everything runs in GitHub Actions (`.github/workflows/ci.yml`). Two environments: **dev** and **prod**.
+Reference for people and agents. Everything builds and deploys in GitHub Actions; nothing is built or deployed by hand. No EAS.
+
+## Facts at a glance
+
+- Repo `extradati/blaze` (public). Only long-lived branch: `next` (protected). Release = tag `vX.Y.Z` on `next`.
+- Workflows: `.github/workflows/ci.yml` (build, test, release, deploy) and `.github/workflows/pr-cleanup.yml` (removes PR test releases).
+- App code: `apps/mobile` (Expo, web + Android). All CI commands run there.
+- Android: APK built with Gradle on `ubuntu-latest` (`expo prebuild` + `gradlew assembleRelease`, arm64-v8a only, ~12 min), signed with `apksigner`, published as a GitHub release.
+- Web: `npm run build:web` (`expo export -p web`) → `apps/mobile/dist` → Azure Static Web Apps (one site per environment).
+- Two variants, two apps on one phone (`apps/mobile/app.config.js`): `APP_VARIANT=production` → `extradati.blaze` "Blaze"; anything else → `extradati.blaze.dev` "Blaze Dev".
+
+## What runs when
 
 | Trigger | Checks | Android | Web |
 |---|---|---|---|
-| Pull request to `next` | typecheck + e2e | "Blaze Dev" APK on pre-release `pr-<n>`, link posted on the PR | build only |
-| Push / merge to `next` | typecheck + e2e | "Blaze Dev" APK on pre-release `dev` | deployed to Azure dev |
-| Tag `v1.2.3` on `next` | typecheck + e2e | "Blaze" APK on release `v1.2.3` | deployed to Azure prod |
+| Pull request to `next` | typecheck + e2e | "Blaze Dev" APK on pre-release `pr-<n>`, link commented on the PR | build only (deploy job skipped) |
+| Push / merge to `next` | typecheck + e2e | "Blaze Dev" APK on pre-release `dev` | deploy to environment `dev` |
+| Tag `vX.Y.Z` on `next` | typecheck + e2e | "Blaze" APK on release `vX.Y.Z` (release notes generated) | deploy to environment `prod` after approval |
+| PR closed or merged | – | `pr-cleanup.yml` deletes release + tag `pr-<n>` | – |
 
-- **Dev and prod are separate apps** (`extradati.blaze.dev` "Blaze Dev" and `extradati.blaze` "Blaze"), so both fit on one phone. Set in `apps/mobile/app.config.js`; without `APP_VARIANT=production` you always get the dev app.
-- **Versions:** PR `1.0.0-pr12+a1b2c3d`, next `1.0.0-next+a1b2c3d`, tag `1.2.3`. The Android build number is the CI run number.
-- **APK files:** `blaze-pr-12-a1b2c3d.apk`, `blaze-next-a1b2c3d.apk`, `blaze-v1.2.3.apk`. `pr-<n>` and `dev` releases are replaced on each build; `pr-<n>` is removed when the PR closes.
-- PRs from forks get no secrets, so they only run the checks.
+Jobs in `ci.yml`: `meta` (Build info) → `check` (Typecheck and tests) → `web` (Web build) and `android` (Android build) in parallel → `deploy-web` (Web deploy, after `web`).
+
+- `meta` decides variant, version, release tag, APK name and web environment. A tag that is not `vX.Y.Z`, or not on `next`, fails here.
+- Versions: PR `<base>-pr<n>+<sha7>`, next `<base>-next+<sha7>`, tag `X.Y.Z`. `<base>` = `expo.version` in `apps/mobile/app.json`. Android `versionCode` = `github.run_number` (always goes up).
+- APK names: `blaze-pr-<n>-<sha7>.apk`, `blaze-next-<sha7>.apk`, `blaze-vX.Y.Z.apk`. `pr-<n>` and `dev` are rolling pre-releases: deleted and recreated on each build.
+- Concurrency: one run per ref. A new push to a PR cancels its running run. On `next`, a new push waits for the running one; GitHub keeps only the newest waiting run.
+- PRs from forks get no secrets: checks only, no APK.
+- Before the Gradle build, `android` installs the Android NDK and CMake with retries, because Gradle's own download of them sometimes fails.
+- `web` keeps the build as artifact `web-<release tag>` for 14 days; `deploy-web` downloads it.
+- `deploy-web` runs only for `next` and tags. It uses GitHub environment `dev` or `prod`; if that environment has no `AZURE_STATIC_WEB_APPS_API_TOKEN` it skips with a notice. Deploy step: `Azure/static-web-apps-deploy@v1`, `action: upload`, `app_location: dist`, `skip_app_build: true`.
+
+## Hosting (Azure Static Web Apps)
+
+| GitHub environment | Static Web App | Address | Deploys from |
+|---|---|---|---|
+| `dev` | `blaze-web-dev` | https://agreeable-mushroom-0e6f73a03.4.azurestaticapps.net | every push to `next` |
+| `prod` | `blaze-web-prod` | https://purple-forest-0d2481503.8.azurestaticapps.net | `v*` tags, after approval |
+
+- Both: plan **Free**, resource group `blaze`, region West Europe, created with the Azure CLI. Not linked to the repo in Azure: GitHub pushes the build with the deploy token.
+- Site settings: `apps/mobile/public/staticwebapp.config.json`, copied into `dist/` by the build. Every unknown path → `/index.html`, except `/_expo/*`, `/assets/*` and files with an extension (those 404). `no-cache` on `/sw.js` and `/index.html`; one year `immutable` on `/_expo/*` (hashed names). Azure gives fallback pages `max-age=30` (route headers don't apply after a rewrite); harmless.
+- The service worker (`apps/mobile/public/sw.js`) gives offline support in the web build, so `sw.js` must never be cached.
+- Custom domain: **not set up yet.** Planned: `map.rustydonkey.dev` → prod, `map-dev.rustydonkey.dev` → dev. DNS is at GoDaddy. Today `map` is a CNAME to `rustydonkey.dev`, a DigitalOcean VM that still serves the old hand-deployed web. `.dev` is HTTPS-only, so a missing certificate is a hard browser error. Switch without downtime:
+  1. `az staticwebapp hostname set -n blaze-web-prod -g blaze --hostname map.rustydonkey.dev --validation-method dns-txt-token`
+  2. Add the TXT record `_dnsauth.map` with the token it returns (`az staticwebapp hostname show ... --query validationToken`); wait until the hostname status is Ready.
+  3. Change the `map` CNAME to `purple-forest-0d2481503.8.azurestaticapps.net`.
+  4. `map-dev`: add CNAME → `agreeable-mushroom-0e6f73a03.4.azurestaticapps.net`, then `hostname set` on `blaze-web-dev` (plain CNAME check is fine, nothing uses it yet).
+
+## GitHub settings
+
+| Where | Name | Kind | Value / purpose |
+|---|---|---|---|
+| Repo | `ANDROID_KEYSTORE_BASE64` | secret | `base64 -i blaze-release.jks` (keystore is kept outside the repo) |
+| Repo | `ANDROID_KEYSTORE_PASSWORD` | secret | keystore password |
+| Repo | `ANDROID_KEY_PASSWORD` | secret | only if different from the keystore password |
+| Repo | `ANDROID_KEY_ALIAS` | **variable** | `blaze`. Not a secret on purpose: secret values are masked as `***` in logs, which would mask every "blaze". |
+| Env `dev` | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | deploy token of `blaze-web-dev` |
+| Env `prod` | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | deploy token of `blaze-web-prod` |
+
+- Without the Android secrets, dev APKs are signed with the shared debug key (with a warning) and prod builds fail. Never commit a `.jks` file (`.gitignore` covers it).
+- Env `prod` rules: required reviewers `albarp` and `davidemazzocchi` (either one; self-approval allowed); deployments only from tags matching `v*`. Env `dev`: no rules.
+- Branch `next`: PRs only, 1 approving review required, and the PR author's own approval doesn't count. Admins can bypass. No required status checks (a red PR can be merged).
+- Set or replace a deploy token without seeing it (Azure CLI logged in):
+  ```sh
+  az staticwebapp secrets list -n blaze-web-<env> -g blaze --query properties.apiKey -o tsv \
+    | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN --env <env> -R extradati/blaze
+  ```
 
 ## Release to prod
 
-1. Make sure `next` is green: the last "CI" run on `next` passed and the dev web and "Blaze Dev" APK look right.
-2. Tag and push:
-   ```sh
-   git switch next && git pull
-   git tag v1.2.3
-   git push origin v1.2.3
-   ```
-   The tag must be on `next` and look like `v1.2.3`, or the build stops. The version shown in the app comes from the tag.
-3. CI runs the checks, then publishes the "Blaze" APK on GitHub release `v1.2.3` (with notes made from the merged PRs). The APK does not wait for approval.
-4. The **Web deploy** job stops at "Waiting for review". One of the `prod` reviewers opens the run, clicks **Review deployments**, ticks `prod` and approves. Then it goes live on prod.
-5. After the release, raise `expo.version` in `apps/mobile/app.json` (by PR) to the next planned version, e.g. `1.2.4` or `1.3.0`. Dev and PR builds use it as the start of their version (`1.3.0-next+a1b2c3d`); prod ignores it.
+1. Check that the last "CI" run on `next` passed: `gh run list -R extradati/blaze -b next -L 1`.
+2. `git switch next && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`
+3. CI publishes the "Blaze" APK on release `vX.Y.Z` right away (no approval).
+4. The Web deploy job waits ("Waiting for review"). A `prod` reviewer approves in the run: **Review deployments** → `prod` → **Approve**. Then prod is live.
+5. Raise `expo.version` in `apps/mobile/app.json` (by PR) to the next planned version, so dev builds read `<next>-next+<sha7>`. Prod ignores this field.
 
-### Rolling back
-- **Web:** within 14 days (how long web builds are kept), open the CI run of the older tag and re-run its **Web deploy** job; it needs approval again. After that, tag a new version from the commit you want (any commit on `next` works, e.g. `git tag v1.2.5 <commit>`).
-- **Android:** phones only install a higher build number, so an older APK can't replace a newer one. Release a new tag with the fix (or from the older commit, as above).
+Released so far: `v1.0.0` (commit `9af7373`).
 
-### Rolling tags on your machine
-CI deletes and recreates the `dev` and `pr-<n>` tags on every build, so `git fetch` may print `would clobber existing tag`. It is harmless; to update them run `git fetch --tags --force`.
+## Rolling back
 
-## One-time setup
+- Web: within 14 days, re-run the **Web deploy** job of the older tag's CI run (needs approval again). Later: tag a new version from the wanted commit (`git tag vX.Y.Z <commit>`; any commit on `next` is allowed).
+- Android: phones only install a higher `versionCode`, so an old APK can't replace a newer one. Release a new tag instead.
 
-### Android signing (repository secrets, and one variable)
-| Secret | Value |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | `base64 -i ~/blaze-signing/blaze-release.jks` |
-| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
-| `ANDROID_KEY_ALIAS` | `blaze` (a **variable**, not a secret: secret values are hidden as `***` in logs, which would hide every "blaze") |
-| `ANDROID_KEY_PASSWORD` | only if different from the keystore password |
+## Known quirks
 
-Until these exist, dev APKs are signed with the shared Expo debug key (installable, but they can't update into properly signed builds later: uninstall "Blaze Dev" once). Prod builds fail without them.
-Never commit the `.jks` file (it's in `.gitignore`). Backups: password manager + one other place, not next to the password.
-
-### Web hosting (Azure Static Web Apps)
-Two free Static Web Apps in resource group `blaze` (West Europe):
-
-| Environment | Static Web App | Address |
-|---|---|---|
-| dev | `blaze-web-dev` | https://agreeable-mushroom-0e6f73a03.4.azurestaticapps.net |
-| prod | `blaze-web-prod` | https://purple-forest-0d2481503.8.azurestaticapps.net |
-
-The site settings (fallback to `index.html`, no cache on `sw.js` and `index.html`) are in `apps/mobile/public/staticwebapp.config.json`, which ships inside the build.
-
-In GitHub, Settings → Environments, **dev** and **prod** each have a secret `AZURE_STATIC_WEB_APPS_API_TOKEN`: the deploy token of that environment's Static Web App. **Web deploys are skipped until the token exists.** To set or replace it (needs the Azure CLI, logged in):
-```sh
-az staticwebapp secrets list -n blaze-web-<env> -g blaze --query properties.apiKey -o tsv \
-  | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN --env <env> -R extradati/blaze
-```
-
-Rules on **prod** (Settings → Environments → prod):
-- **Required reviewers:** `albarp` and `davidemazzocchi`. Either one approves; you may approve your own tag.
-- **Deployment branches and tags:** only tags matching `v*`. Nothing else can use the prod token, even a changed workflow in a PR.
-
-**dev** has no rules: every merge to `next` deploys on its own.
+- `git fetch` / `git pull` fails with `would clobber existing tag` for `dev` or `pr-<n>`: CI recreates these tags. Run `git fetch --tags --force`.
+- A PR run still building when the PR is merged republishes `pr-<n>` after `pr-cleanup.yml` has removed it. Cancel that run, or delete the release afterwards: `gh release delete pr-<n> --cleanup-tag --yes`.
+- Web deploy shown as "skipped" on PR runs is expected. GitHub only lists the Web deploy job once Web build has finished.
