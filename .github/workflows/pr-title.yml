@@ -1,0 +1,21 @@
+# PRs are squash-merged and the PR title becomes the commit on next, which release-please reads.
+# So the title must be a conventional commit: feat(map): ..., fix: ..., chore: ...
+
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [next]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  title:
+    name: Conventional PR title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

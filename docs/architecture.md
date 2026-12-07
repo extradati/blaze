@@ -8,7 +8,7 @@
 - **Tiles:** OpenTopoMap (free, no key, fair-use). Provider lives only in `src/features/map/config.ts`; move to MapTiler free tier or self-hosted tiles when traffic/offline requires.
 - **Offline:** web uses a service worker (`public/sw.js`, production only) + Cache Storage; native uses MapLibre offline packs. See features/06-offline.md.
 - **Native builds:** MapLibre needs a dev build (not Expo Go): `npx expo run:android|ios` or `eas build`.
-- **CI / releases:** GitHub Actions only (no EAS). Every PR and merge to `next` builds a "Blaze Dev" APK; each `v*` tag makes a prod "Blaze" release. The web build deploys to Azure Static Web Apps: `dev` on every merge to `next`, `prod` on `v*` tags after approval. App identity per variant lives in `apps/mobile/app.config.js`. See releasing.md.
+- **CI / releases:** GitHub Actions only (no EAS). Every push runs typecheck + e2e. APKs and web deploys are started by hand: a PR branch or `next` gives a "Blaze Dev" APK or a deploy to the `dev` site, a `v*` tag gives the prod "Blaze" APK or a deploy to `prod` (after approval). release-please turns conventional commits into the version, changelog and `v*` tag. App identity per variant lives in `apps/mobile/app.config.js`. See releasing.md.
 
 ## Commands (in `apps/mobile`)
 `npm run web` · `npm run typecheck` (app + tests) · `npm run test:e2e` · `npm run build:web` (production web build in `dist/`) · `npm run serve:web` (serves `dist/` on :8082)

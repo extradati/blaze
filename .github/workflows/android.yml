@@ -1,0 +1,161 @@
+# Android APK, started by hand: Actions -> Android -> Run workflow, pick a branch or tag.
+# Or: gh workflow run android.yml --ref <branch-or-tag>. See docs/releasing.md.
+#
+#   PR branch    -> "Blaze Dev" apk-<n>-<sha7>.apk on pre-release pr-<n>, link posted on the PR
+#   next         -> "Blaze Dev" apk-<sha7>.apk      on pre-release dev
+#   tag vX.Y.Z   -> "Blaze"     apk-vX.Y.Z.apk      on release vX.Y.Z
+#
+# Every APK is built by this one workflow, so its run number (the Android versionCode) always goes up.
+
+name: Android
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+jobs:
+  meta:
+    name: Build info
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      kind: ${{ steps.m.outputs.kind }}
+      variant: ${{ steps.m.outputs.variant }}
+      version: ${{ steps.m.outputs.version }}
+      pr: ${{ steps.m.outputs.pr }}
+      sha: ${{ steps.m.outputs.sha }}
+      release_tag: ${{ steps.m.outputs.release_tag }}
+      release_title: ${{ steps.m.outputs.release_title }}
+      apk_name: ${{ steps.m.outputs.apk_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: m
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/scripts/build-info.sh
+
+  android:
+    name: Android build
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # releases
+      pull-requests: write # comment the download link on the PR
+    env:
+      APP_VARIANT: ${{ needs.meta.outputs.variant }}
+      APP_VERSION: ${{ needs.meta.outputs.version }}
+      APK_NAME: ${{ needs.meta.outputs.apk_name }}
+    steps:
+      # The old ci.yml used up versionCodes 1-99; start above them.
+      - run: echo "APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      # Gradle would download these mid-build, and that download sometimes fails.
+      # Versions come from the build log; if Expo changes them, Gradle still installs the new ones itself.
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for try in 1 2 3; do
+            "$sdkmanager" --install "ndk;27.1.12297006" "cmake;3.22.1" > /dev/null && exit 0
+            echo "::warning::Install try $try failed, retrying"; sleep 15
+          done
+          exit 1
+      - run: npm ci
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build APK
+        working-directory: apps/mobile/android
+        # arm64 only: covers practically every phone from the last ~8 years and halves build time.
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          unsigned=android/app/build/outputs/apk/release/app-release.apk
+          out="$RUNNER_TEMP/$APK_NAME"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" "$unsigned"
+            rm "$RUNNER_TEMP/release.jks"
+            "$tools/apksigner" verify "$out"
+          elif [ "$APP_VARIANT" = production ]; then
+            echo "::error::Prod builds must be signed. Add the ANDROID_* secrets (see docs/releasing.md)."; exit 1
+          else
+            echo "::warning::No signing key in secrets yet: this APK is signed with the shared debug key."
+            cp "$unsigned" "$out"
+          fi
+          echo "APK_PATH=$out" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APK_NAME }}
+          path: ${{ env.APK_PATH }}
+          retention-days: 14
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KIND: ${{ needs.meta.outputs.kind }}
+          TAG: ${{ needs.meta.outputs.release_tag }}
+          TITLE: ${{ needs.meta.outputs.release_title }}
+          SHA: ${{ needs.meta.outputs.sha }}
+        run: |
+          if [ "$KIND" = tag ]; then
+            # release-please made the release; add the APK to it.
+            gh release view "$TAG" > /dev/null 2>&1 \
+              || gh release create "$TAG" --verify-tag --title "$TITLE" --generate-notes
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            exit 0
+          fi
+          # pr-<n> and dev are rolling pre-releases that hold only the newest APK. Their tag is
+          # never moved (the commit is in the APK name), so git fetch never clobbers it.
+          notes="Blaze Dev $APP_VERSION, built from $SHA. Test build: installs as a separate \"Blaze Dev\" app."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release view "$TAG" --json assets -q '.assets[].name' | while read -r old; do
+              [ "$old" = "$APK_NAME" ] || gh release delete-asset "$TAG" "$old" --yes
+            done
+            gh release edit "$TAG" --title "$TITLE" --notes "$notes"
+          else
+            gh release create "$TAG" "$APK_PATH" --prerelease --target "$SHA" --title "$TITLE" --notes "$notes"
+          fi
+      - name: Post download link on the PR
+        if: needs.meta.outputs.kind == 'pr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.meta.outputs.pr }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ needs.meta.outputs.release_tag }}/${{ env.APK_NAME }}
+        run: |
+          gh pr comment "$PR" --edit-last --create-if-none --body "📱 **Test APK** for \`$APP_VERSION\`: [$APK_NAME]($URL)
+
+          Installs as **Blaze Dev**, next to the prod app. Build a new one with: Actions → Android → Run workflow on this branch."
