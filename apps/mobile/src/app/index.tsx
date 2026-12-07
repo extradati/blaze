@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
+import { AppVersion } from "@/components/AppVersion";
 import { MapButton } from "@/components/MapButton";
 import { locate } from "@/features/location/locate";
 import { useFollowLocation } from "@/features/location/useFollowLocation";
@@ -107,6 +108,7 @@ export default function MapScreen() {
       </View>
       {locateHint.visible && !error && <Hint text={t("hint.locate")} onClose={locateHint.dismiss} style={styles.hint} />}
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      <AppVersion />
     </View>
   );
 }
