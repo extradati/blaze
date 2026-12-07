@@ -62,9 +62,10 @@ jobs:
       APP_VERSION: ${{ needs.meta.outputs.version }}
       APK_NAME: ${{ needs.meta.outputs.apk_name }}
     steps:
-      # The old ci.yml used up versionCodes 1-99; start above them.
-      - run: echo "APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
+      # The old ci.yml used up versionCodes 1-99; start above them. (After checkout: the
+      # default working directory apps/mobile doesn't exist before it.)
+      - run: echo "APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
