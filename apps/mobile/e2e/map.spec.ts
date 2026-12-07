@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "./test";
 
 const TILE = /tile\.opentopomap\.org\/(\d+)\/(\d+)\/(\d+)\.png/;
@@ -23,6 +24,12 @@ test("shows topo map of the Alps when location is denied", async ({ page }) => {
   await expect(page.getByTestId("trek-map")).toBeVisible();
   await tile;
   await expect(page.getByText("OpenTopoMap")).toBeVisible();
+});
+
+test("shows the app version", async ({ page }) => {
+  const { version } = JSON.parse(readFileSync(`${__dirname}/../app.json`, "utf8")).expo;
+  await page.goto("/");
+  await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText(`v${version} | MapLibre`); // web: first item of the attribution bar
 });
 
 test("centers on user location when granted", async ({ page, context }) => {

@@ -7,6 +7,7 @@ import { userLocationGeoJSON } from "@/features/location/geo";
 import { PositionAge } from "@/features/location/PositionAge";
 import { trackEnds, trackGeoJSON } from "@/features/track/gpx";
 import { TrackFlag } from "@/features/track/TrackFlag";
+import { appVersion } from "@/lib/appVersion";
 import {
   DEFAULT_VIEW, type LngLat, MAP_STYLE, TILE_SOURCE, TRACK_ARROW_IMAGE, TRACK_LAYERS, TRACK_PADDING, TRACK_SOURCE, USER_LOCATION_LAYERS,
   USER_LOCATION_SOURCE,
@@ -35,6 +36,7 @@ function MapMarker({ map, lngLat, anchor, offset, children }: MarkerProps) {
 }
 
 const AGE_OFFSET: PointLike = [0, 10];
+const MAPLIBRE_LINK = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>'; // MapLibre's default, replaced by customAttribution
 
 export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapProps) {
   const el = useRef<HTMLDivElement>(null);
@@ -44,7 +46,9 @@ export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapPr
   const ends = track && trackEnds(track);
 
   useEffect(() => {
-    const m = new MlMap({ container: el.current!, style: MAP_STYLE, maxZoom: TILE_SOURCE.maxzoom, ...DEFAULT_VIEW });
+    // The app version goes in the attribution bar: on narrow screens that bar takes the whole bottom edge.
+    const attributionControl = { compact: true, customAttribution: [MAPLIBRE_LINK, `v${appVersion}`] };
+    const m = new MlMap({ container: el.current!, style: MAP_STYLE, maxZoom: TILE_SOURCE.maxzoom, attributionControl, ...DEFAULT_VIEW });
     m.addControl(new NavigationControl());
     // Without a listener MapLibre console.errors every failed tile (red LogBox in dev). Broken tiles are
     // expected (OpenTopoMap serves a few cached HTML pages as images); MapLibre keeps the lower-zoom tile there.
