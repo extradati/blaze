@@ -96,7 +96,7 @@ CI/CD changes are `ci: ...`, never `fix(ci): ...` (that would make a patch relea
 - Without the Android secrets, dev APKs are signed with the shared debug key (with a warning) and prod builds fail. Never commit a `.jks` file (`.gitignore` covers it).
 - Env `prod` rules: deployments only from tags matching `v*`; no reviewers. Env `dev`: no rules.
 - Branch `next`: PRs only, 1 approving review required, and the PR author's own approval doesn't count. Required status checks: `Typecheck and tests`, `Conventional PR title`. Admins can bypass.
-- Merges: squash only, commit title = PR title.
+- Merges: squash only, commit title = PR title, body = PR body. Merged branches are deleted automatically (`delete_branch_on_merge`).
 - GitHub App `blaze-release` (owner `extradati`, installed on this repo only; permissions Contents, Pull requests, Issues: read and write). release-please uses its token because GitHub starts no workflows for pushes and PRs made with `GITHUB_TOKEN`: the release PR would never get its checks.
 - Set or replace a deploy token without seeing it (Azure CLI logged in):
   ```sh
