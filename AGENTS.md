@@ -11,6 +11,12 @@ Architecture: `docs/architecture.md`. CI/CD: `docs/releasing.md`.
   `feat` / `fix` / `perf` only for changes users notice (they make a release);
   `refactor`, `test`, `docs`, `chore`, `ci` (pipeline) otherwise. `!` only for breaking changes.
   Branch commits are free-form (the squash drops them).
+- Flow for each change: `git switch next && git pull`, then `git switch -c <type>/<short-name>`;
+  commit, push, open the PR against `next`. Then go back: `git switch next`, and delete the local
+  branch with `git branch -D <branch>` (`-D` because squash merges never look merged to git;
+  the branch is safe on GitHub). For review fixes, get it back with `git switch <branch>`.
+- All sessions in this folder share one current branch. Run one at a time here, or give each
+  its own copy (`git worktree add`).
 - Never edit `CHANGELOG.md`, `.release-please-manifest.json` or the `version` fields in
   `apps/mobile/app.json` / `apps/mobile/package.json`: release-please owns them.
 
