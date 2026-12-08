@@ -68,17 +68,19 @@ CI/CD changes are `ci: ...`, never `fix(ci): ...` (that would make a patch relea
 
 | GitHub environment | Static Web App | Address | Deploys from |
 |---|---|---|---|
-| `dev` | `blaze-web-dev` | https://agreeable-mushroom-0e6f73a03.4.azurestaticapps.net | manual **Web deploy** on a PR branch or `next` |
-| `prod` | `blaze-web-prod` | https://purple-forest-0d2481503.8.azurestaticapps.net | manual **Web deploy** on a `v*` tag |
+| `dev` | `blaze-web-dev` | https://dev.blaze.extradati.eu (also https://agreeable-mushroom-0e6f73a03.4.azurestaticapps.net) | manual **Web deploy** on a PR branch or `next` |
+| `prod` | `blaze-web-prod` | https://blaze.extradati.eu (also https://purple-forest-0d2481503.8.azurestaticapps.net) | manual **Web deploy** on a `v*` tag |
 
 - Both: plan **Free**, resource group `blaze`, region West Europe, created with the Azure CLI. Not linked to the repo in Azure: GitHub pushes the build with the deploy token.
 - Site settings: `apps/mobile/public/staticwebapp.config.json`, copied into `dist/` by the build. Every unknown path → `/index.html`, except `/_expo/*`, `/assets/*` and files with an extension (those 404). `no-cache` on `/sw.js` and `/index.html`; one year `immutable` on `/_expo/*` (hashed names). Azure gives fallback pages `max-age=30` (route headers don't apply after a rewrite); harmless.
 - The service worker (`apps/mobile/public/sw.js`) gives offline support in the web build, so `sw.js` must never be cached.
-- Custom domain: **not set up yet.** Planned: `map.rustydonkey.dev` → prod, `map-dev.rustydonkey.dev` → dev. DNS is at GoDaddy. Today `map` is a CNAME to `rustydonkey.dev`, a DigitalOcean VM that still serves the old hand-deployed web. `.dev` is HTTPS-only, so a missing certificate is a hard browser error. Switch without downtime:
-  1. `az staticwebapp hostname set -n blaze-web-prod -g blaze --hostname map.rustydonkey.dev --validation-method dns-txt-token`
-  2. Add the TXT record `_dnsauth.map` with the token it returns (`az staticwebapp hostname show ... --query validationToken`); wait until the hostname status is Ready.
-  3. Change the `map` CNAME to `purple-forest-0d2481503.8.azurestaticapps.net`.
-  4. `map-dev`: add CNAME → `agreeable-mushroom-0e6f73a03.4.azurestaticapps.net`, then `hostname set` on `blaze-web-dev` (plain CNAME check is fine, nothing uses it yet).
+- Custom domain (set up 2026-12-08):
+  - Domain `extradati.eu` is registered at Aruba; its nameservers point to Cloudflare (free plan), so **all DNS records are edited in Cloudflare**, not at Aruba.
+  - Records: CNAME `blaze` → `purple-forest-0d2481503.8.azurestaticapps.net`, CNAME `dev.blaze` → `agreeable-mushroom-0e6f73a03.4.azurestaticapps.net`. Both **DNS only (grey cloud)**: with the Cloudflare proxy on, Azure can't check the domain or renew the certificate.
+  - HTTPS certificates are issued and renewed by Azure for free; nothing to do.
+  - The MX and TXT records in Cloudflare belong to Cloudflare Email Routing (mail to `@extradati.eu` is forwarded to a mailbox). Don't change them.
+  - Add another subdomain: in Cloudflare add a CNAME (DNS only) to the site's `*.azurestaticapps.net` address, then `az staticwebapp hostname set -n blaze-web-<env> -g blaze --hostname <name>.extradati.eu`; it checks the CNAME and waits until Ready. The certificate follows within a few minutes. The bare domain `extradati.eu` would need `--validation-method dns-txt-token` and a TXT record `_dnsauth` with the token instead.
+  - Remove one: `az staticwebapp hostname delete -n blaze-web-<env> -g blaze --hostname <name>.extradati.eu`, then delete the CNAME.
 
 ## GitHub settings
 
