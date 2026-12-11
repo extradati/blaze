@@ -101,6 +101,26 @@ test.describe("locate button", () => {
     await expect.poll(async () => (await calls()).watch).toBe(2);
   });
 
+  test("a cone shows where the phone points and turns with it", async ({ page, context }) => {
+    const map = page.getByTestId("trek-map");
+    const point = (alpha: number) => page.evaluate((alpha) => {
+      window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", { alpha, beta: 0, gamma: 0, absolute: true }));
+    }, alpha);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(chamonix);
+    await page.goto("/");
+    await button(page).click();
+    await expect(map).toHaveAttribute("data-user-location", "6.87,45.92");
+    await expect(map).not.toHaveAttribute("data-user-heading"); // no compass reading yet (e.g. a desktop): no cone
+
+    await point(270); // alpha counts counter-clockwise: phone top points east
+    await expect(map).toHaveAttribute("data-user-heading", "90");
+    await point(269); // under 2°: not redrawn
+    await expect(map).toHaveAttribute("data-user-heading", "90");
+    await point(180);
+    await expect(map).toHaveAttribute("data-user-heading", "180");
+  });
+
   test("shows an error when location is denied", async ({ page }) => {
     await page.goto("/");
     await button(page).click();

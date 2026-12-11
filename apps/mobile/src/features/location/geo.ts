@@ -14,8 +14,8 @@ export function circleRing([lng, lat]: LngLat, radiusM: number, steps = 64): Lng
   return [...ring, ring[0]];
 }
 
-/** Live position: dot + accuracy circle. Stale (saved) position: grey dot only. */
-export function userLocationGeoJSON(pos: UserPosition | null, stale = false): GeoJSON.FeatureCollection {
+/** Live position: dot + accuracy circle, + direction cone when the heading is known. Stale (saved) position: grey dot only. */
+export function userLocationGeoJSON(pos: UserPosition | null, stale = false, heading: number | null = null): GeoJSON.FeatureCollection {
   if (!pos) return { type: "FeatureCollection", features: [] };
   const dot: GeoJSON.Feature = { type: "Feature", properties: { kind: "dot", stale }, geometry: { type: "Point", coordinates: pos.center } };
   if (stale) return { type: "FeatureCollection", features: [dot] };
@@ -23,6 +23,7 @@ export function userLocationGeoJSON(pos: UserPosition | null, stale = false): Ge
     type: "FeatureCollection",
     features: [
       { type: "Feature", properties: { kind: "accuracy" }, geometry: { type: "Polygon", coordinates: [circleRing(pos.center, pos.accuracy)] } },
+      ...(heading === null ? [] : [{ type: "Feature" as const, properties: { kind: "heading", heading }, geometry: { type: "Point" as const, coordinates: pos.center } }]),
       dot,
     ],
   };
