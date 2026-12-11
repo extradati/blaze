@@ -23,10 +23,18 @@ export const LOCATE_ZOOM = 15;
 export const TRACK_PADDING = 60; // px around a track when fitting it on screen
 
 export const USER_LOCATION_SOURCE = "user-location";
+export const HEADING_CONE_IMAGE = "heading-cone"; // assets/map/heading-cone.png, 192px with the tip in the middle, drawn at half size
 // Shared by web and native renderers.
 export const USER_LOCATION_LAYERS = [
   { id: "user-accuracy", type: "fill" as const, filter: ["==", ["get", "kind"], "accuracy"] as any, paint: { "fill-color": "#1a73e8", "fill-opacity": 0.15 } },
   { id: "user-accuracy-edge", type: "line" as const, filter: ["==", ["get", "kind"], "accuracy"] as any, paint: { "line-color": "#1a73e8", "line-opacity": 0.4, "line-width": 1 } },
+  {
+    id: "user-heading", type: "symbol" as const, filter: ["==", ["get", "kind"], "heading"] as any,
+    layout: {
+      "icon-image": HEADING_CONE_IMAGE, "icon-size": 0.5, "icon-rotate": ["get", "heading"] as any, "icon-rotation-alignment": "map" as const,
+      "icon-pitch-alignment": "map" as const, "icon-allow-overlap": true, "icon-ignore-placement": true,
+    },
+  },
   { id: "user-dot", type: "circle" as const, filter: ["==", ["get", "kind"], "dot"] as any, paint: { "circle-radius": 7, "circle-color": ["case", ["boolean", ["get", "stale"], false], "#616161", "#1a73e8"] as any, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } },
 ];
 

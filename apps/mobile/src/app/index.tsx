@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 import { AppVersion } from "@/components/AppVersion";
 import { MapButton } from "@/components/MapButton";
+import { requestHeadingPermission } from "@/features/location/heading";
 import { locate } from "@/features/location/locate";
 import { useFollowLocation } from "@/features/location/useFollowLocation";
 import { LocationDeniedError, LocationTimeoutError, LocationUnavailableError, type UserPosition } from "@/features/location/types";
@@ -64,6 +65,7 @@ export default function MapScreen() {
 
   async function onLocate() {
     locateHint.dismiss();
+    requestHeadingPermission(); // before any await: iOS Safari only asks from a tap
     if (follow.following && freshPosition) return setFocus({ center: freshPosition.center, zoom: LOCATE_ZOOM }); // already live: just recenter
     setBusy("locate");
     setError(null);
@@ -100,7 +102,7 @@ export default function MapScreen() {
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <TrekMap focus={focus} userPosition={userPosition} positionStale={!freshPosition && !!userPosition} track={track} />
+      <TrekMap focus={focus} userPosition={userPosition} positionStale={!freshPosition && !!userPosition} heading={follow.heading} track={track} />
       {track && <TrackCard track={track} offline={offlineMap} onRemove={() => saveTrack(null)} />}
       <View style={styles.controls}>
         <MapButton icon="route" label={t("track.load")} onPress={onLoadTrack} busy={busy === "track"} />

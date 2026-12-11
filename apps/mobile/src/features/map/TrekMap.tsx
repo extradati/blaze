@@ -6,14 +6,17 @@ import { PositionAge } from "@/features/location/PositionAge";
 import { trackEnds, trackGeoJSON } from "@/features/track/gpx";
 import { TrackFlag } from "@/features/track/TrackFlag";
 import {
-  DEFAULT_VIEW, MAP_STYLE, TILE_SOURCE, TRACK_ARROW_IMAGE, TRACK_LAYERS, TRACK_PADDING, TRACK_SOURCE, USER_LOCATION_LAYERS, USER_LOCATION_SOURCE,
+  DEFAULT_VIEW, HEADING_CONE_IMAGE, MAP_STYLE, TILE_SOURCE, TRACK_ARROW_IMAGE, TRACK_LAYERS, TRACK_PADDING, TRACK_SOURCE, USER_LOCATION_LAYERS, USER_LOCATION_SOURCE,
 } from "./config";
 import type { TrekMapProps } from "./types";
 
 const PAD = { top: TRACK_PADDING, right: TRACK_PADDING, bottom: TRACK_PADDING, left: TRACK_PADDING };
-const IMAGES = { [TRACK_ARROW_IMAGE]: require("../../../assets/map/track-arrow.png") };
+const IMAGES = {
+  [TRACK_ARROW_IMAGE]: require("../../../assets/map/track-arrow.png"),
+  [HEADING_CONE_IMAGE]: require("../../../assets/map/heading-cone.png"),
+};
 
-export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapProps) {
+export function TrekMap({ focus, userPosition, positionStale, heading, track }: TrekMapProps) {
   const camera = useRef<CameraRef>(null);
   const trackData = useMemo(() => trackGeoJSON(track), [track]);
   const ends = track && trackEnds(track);
@@ -31,7 +34,7 @@ export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapPr
       <GeoJSONSource id={TRACK_SOURCE} data={trackData}>
         {TRACK_LAYERS.map((l) => <Layer key={l.id} {...l} />)}
       </GeoJSONSource>
-      <GeoJSONSource id={USER_LOCATION_SOURCE} data={userLocationGeoJSON(userPosition, positionStale)}>
+      <GeoJSONSource id={USER_LOCATION_SOURCE} data={userLocationGeoJSON(userPosition, positionStale, heading)}>
         {USER_LOCATION_LAYERS.map((l) => <Layer key={l.id} {...l} />)}
       </GeoJSONSource>
       {userPosition && positionStale && (

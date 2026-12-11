@@ -9,7 +9,7 @@ import { trackEnds, trackGeoJSON } from "@/features/track/gpx";
 import { TrackFlag } from "@/features/track/TrackFlag";
 import { appVersion } from "@/lib/appVersion";
 import {
-  DEFAULT_VIEW, type LngLat, MAP_STYLE, TILE_SOURCE, TRACK_ARROW_IMAGE, TRACK_LAYERS, TRACK_PADDING, TRACK_SOURCE, USER_LOCATION_LAYERS,
+  DEFAULT_VIEW, HEADING_CONE_IMAGE, type LngLat, MAP_STYLE, TILE_SOURCE, TRACK_ARROW_IMAGE, TRACK_LAYERS, TRACK_PADDING, TRACK_SOURCE, USER_LOCATION_LAYERS,
   USER_LOCATION_SOURCE,
 } from "./config";
 import type { TrekMapProps } from "./types";
@@ -19,6 +19,7 @@ import type { TrekMapProps } from "./types";
 setWorkerUrl("/maplibre-gl-worker.js");
 
 const ARROW_URL = Asset.fromModule(require("../../../assets/map/track-arrow.png")).uri;
+const CONE_URL = Asset.fromModule(require("../../../assets/map/heading-cone.png")).uri;
 
 type MarkerProps = { map: MlMap; lngLat: LngLat; anchor: "top" | "bottom"; offset?: PointLike; children: ReactNode };
 
@@ -38,11 +39,11 @@ function MapMarker({ map, lngLat, anchor, offset, children }: MarkerProps) {
 const AGE_OFFSET: PointLike = [0, 10];
 const MAPLIBRE_LINK = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>'; // MapLibre's default, replaced by customAttribution
 
-export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapProps) {
+export function TrekMap({ focus, userPosition, positionStale, heading, track }: TrekMapProps) {
   const el = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MlMap | null>(null);
-  const latest = useRef({ userPosition, positionStale, track });
-  latest.current = { userPosition, positionStale, track };
+  const latest = useRef({ userPosition, positionStale, heading, track });
+  latest.current = { userPosition, positionStale, heading, track };
   const ends = track && trackEnds(track);
 
   useEffect(() => {
@@ -56,11 +57,13 @@ export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapPr
       if ((e as { sourceId?: string }).sourceId !== "topo") console.warn("Map error", e.error);
     });
     m.on("load", async () => {
-      m.addImage(TRACK_ARROW_IMAGE, (await m.loadImage(ARROW_URL)).data);
-      const { userPosition, positionStale, track } = latest.current;
+      const [arrow, cone] = await Promise.all([m.loadImage(ARROW_URL), m.loadImage(CONE_URL)]);
+      m.addImage(TRACK_ARROW_IMAGE, arrow.data);
+      m.addImage(HEADING_CONE_IMAGE, cone.data);
+      const { userPosition, positionStale, heading, track } = latest.current;
       m.addSource(TRACK_SOURCE, { type: "geojson", data: trackGeoJSON(track) });
       TRACK_LAYERS.forEach((l) => m.addLayer({ ...l, source: TRACK_SOURCE }));
-      m.addSource(USER_LOCATION_SOURCE, { type: "geojson", data: userLocationGeoJSON(userPosition, positionStale) });
+      m.addSource(USER_LOCATION_SOURCE, { type: "geojson", data: userLocationGeoJSON(userPosition, positionStale, heading) });
       USER_LOCATION_LAYERS.forEach((l) => m.addLayer({ ...l, source: USER_LOCATION_SOURCE }));
     });
     setMap(m);
@@ -74,8 +77,8 @@ export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapPr
   }, [focus, map]);
 
   useEffect(() => {
-    map?.getSource<GeoJSONSource>(USER_LOCATION_SOURCE)?.setData(userLocationGeoJSON(userPosition, positionStale));
-  }, [userPosition, positionStale, map]);
+    map?.getSource<GeoJSONSource>(USER_LOCATION_SOURCE)?.setData(userLocationGeoJSON(userPosition, positionStale, heading));
+  }, [userPosition, positionStale, heading, map]);
 
   useEffect(() => {
     map?.getSource<GeoJSONSource>(TRACK_SOURCE)?.setData(trackGeoJSON(track));
@@ -99,6 +102,7 @@ export function TrekMap({ focus, userPosition, positionStale, track }: TrekMapPr
         data-testid="trek-map"
         data-user-location={userPosition?.center.join(",")}
         data-user-location-stale={positionStale ? "true" : undefined}
+        data-user-heading={!positionStale && userPosition && heading !== null ? heading : undefined}
         data-track-points={track?.segments.reduce((n, s) => n + s.length, 0)}
         style={{ position: "absolute", inset: 0 }}
       />
