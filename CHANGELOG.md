@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/extradati/blaze/compare/v1.1.0...v1.2.0) (2026-12-11)
+
+
+### Features
+
+* **map:** show the direction you are facing ([#14](https://github.com/extradati/blaze/issues/14)) ([5952ab4](https://github.com/extradati/blaze/commit/5952ab46eb8efc925492e4ef5e706563cf2bd2f4))
+
 ## [1.1.0](https://github.com/extradati/blaze/compare/v1.0.1...v1.1.0) (2026-12-07)
 
 
