@@ -127,4 +127,5 @@ Releases: `gh release list -R extradati/blaze`. `v1.0.0` (commit `9af7373`) was 
 - `git fetch` / `git pull` fails with `would clobber existing tag` for `dev` or `pr-<n>` (only tags moved by the old `ci.yml`): run `git fetch --tags --force` once.
 - An **Android** run still going when its PR is merged republishes `pr-<n>` after `pr-cleanup.yml` has removed it. Delete it afterwards: `gh release delete pr-<n> --cleanup-tag --yes`.
 - **Android** and **Web deploy** at first show only `Build info` (~15 s). The second job (`Android build` / `Web deploy`) appears on the run page only after `Build info` has finished: nothing is waiting.
+- Each time release-please updates its PR, one **CI** run on its branch shows as **cancelled** (grey). release-please first pushes the branch at the merge commit, then the release commit a few seconds later; CI keeps one run per branch, so the first run is cancelled. Nothing to do: the run on the release commit is the one that counts, and the merge commit already passed CI on `next`.
 - A commit that never ran CI (e.g. pushed with `[skip ci]`) can't be built or deployed: push again.
