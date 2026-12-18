@@ -6,6 +6,10 @@ export const en = {
     unavailable: "Your device could not determine its position. Check that Wi-Fi or GPS is on.",
     timeout: "Finding your position took too long. Try again.",
   },
+  tracking: {
+    start: "Track movement",
+    stop: "Stop tracking",
+  },
   track: {
     load: "Load GPX track",
     remove: "Remove track",

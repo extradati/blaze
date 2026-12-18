@@ -128,6 +128,45 @@ test.describe("locate button", () => {
   });
 });
 
+test.describe("tracking mode", () => {
+  const zermatt = { longitude: 7.75, latitude: 46.02 };
+  const chamonix = { longitude: 6.87, latitude: 45.92 };
+  const startButton = (page: Page) => page.getByRole("button", { name: "Track movement" });
+  const stopButton = (page: Page) => page.getByRole("button", { name: "Stop tracking" });
+
+  test("recenters the map on every fix at the same zoom level", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(chamonix);
+    await page.goto("/");
+
+    // Start tracking: map recenters to the current position at zoom 15 (tiles at 16).
+    const start = waitForTile(page, 16, chamonix.longitude, chamonix.latitude);
+    await startButton(page).click();
+    await start;
+    await expect(page.getByTestId("trek-map")).toHaveAttribute("data-user-location", "6.87,45.92");
+    await expect(stopButton(page)).toBeVisible();
+    await expect(startButton(page)).toBeHidden();
+
+    // User walks: no press needed, the map follows at the same zoom level.
+    await context.setGeolocation(zermatt);
+    const followed = waitForTile(page, 16, zermatt.longitude, zermatt.latitude);
+    await expect(page.getByTestId("trek-map")).toHaveAttribute("data-user-location", "7.75,46.02");
+    await followed;
+
+    // Stop tracking.
+    await stopButton(page).click();
+    await expect(startButton(page)).toBeVisible();
+    await expect(stopButton(page)).toBeHidden();
+  });
+
+  test("does not start tracking when location cannot be found", async ({ page }) => {
+    await page.goto("/");
+    await startButton(page).click();
+    await expect(page.getByRole("alert")).toHaveText(/denied|Could not get/);
+    await expect(startButton(page)).toBeVisible();
+  });
+});
+
 test.describe("first launch", () => {
   const hint = (page: Page) => page.getByText("Tap to see where you are");
 

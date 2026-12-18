@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 import { AppVersion } from "@/components/AppVersion";
@@ -63,10 +63,30 @@ export default function MapScreen() {
     lastPosition.save({ ...freshPosition, savedAt: Date.now() });
   }, [freshPosition]);
 
-  async function onLocate() {
+  // Zoom used while tracking: keeps the same zoom level across recenters. Seeded with USER_ZOOM,
+  // then updated by setMapFocus so it follows whatever zoom the user last chose.
+  const trackingZoom = useRef(USER_ZOOM);
+  const [tracking, setTracking] = useState(false);
+
+  /** Set the camera target and remember the zoom level for tracking recenter. */
+  const setMapFocus = useCallback((focus: MapFocus | null) => {
+    // Tracking is ON: the zoom must stick to what the user has set. Keep the
+    // requested center but never move the camera away from the stuck zoom, and
+    // never let a new focus overwrite the tracked zoom.
+    if (tracking && focus && "center" in focus) {
+      focus = { center: focus.center, zoom: trackingZoom.current };
+    }
+    setFocus(focus);
+    if (!tracking && focus && "center" in focus) trackingZoom.current = focus.zoom;
+  }, [tracking]);
+
+  async function doLocate(): Promise<UserPosition | null> {
     locateHint.dismiss();
     requestHeadingPermission(); // before any await: iOS Safari only asks from a tap
-    if (follow.following && freshPosition) return setFocus({ center: freshPosition.center, zoom: LOCATE_ZOOM }); // already live: just recenter
+    if (follow.following && freshPosition) {
+      setMapFocus({ center: freshPosition.center, zoom: LOCATE_ZOOM });
+      return freshPosition;
+    }
     setBusy("locate");
     setError(null);
     try {
@@ -75,13 +95,36 @@ export default function MapScreen() {
       follow.start(pos);
       lastSave.current = Date.now();
       lastPosition.save({ ...pos, savedAt: Date.now() });
-      setFocus({ center: pos.center, zoom: LOCATE_ZOOM });
+      setMapFocus({ center: pos.center, zoom: LOCATE_ZOOM });
+      return pos;
     } catch (e) {
       showError(t(locateErrorKey(e)));
+      return null;
     } finally {
       setBusy(null);
     }
   }
+
+  async function onLocate() {
+    await doLocate();
+  }
+
+  /** Toggle tracking modality: live recenter on position updates at the same zoom level. */
+  async function onToggleTracking() {
+    if (!tracking) {
+      const pos = await doLocate();
+      if (!pos) return; // locate failed: its error is shown, tracking stays off
+      setTracking(true);
+    } else {
+      setTracking(false);
+    }
+  }
+
+  // Tracking modality ON: recenters the map on every live fix at the same zoom level.
+  useEffect(() => {
+    if (!tracking || !freshPosition) return;
+    setMapFocus({ center: freshPosition.center, zoom: trackingZoom.current });
+  }, [tracking, freshPosition, setMapFocus]);
 
   async function onLoadTrack() {
     setBusy("track");
@@ -107,6 +150,13 @@ export default function MapScreen() {
       <View style={styles.controls}>
         <MapButton icon="route" label={t("track.load")} onPress={onLoadTrack} busy={busy === "track"} />
         <MapButton icon="my-location" label={t("location.show")} onPress={onLocate} busy={busy === "locate"} />
+        <MapButton
+          icon="navigation"
+          label={tracking ? t("tracking.stop") : t("tracking.start")}
+          onPress={onToggleTracking}
+          active={tracking}
+          busy={busy === "locate"}
+        />
       </View>
       {locateHint.visible && !error && <Hint text={t("hint.locate")} onClose={locateHint.dismiss} style={styles.hint} />}
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
