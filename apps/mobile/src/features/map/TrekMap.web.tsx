@@ -73,7 +73,8 @@ export function TrekMap({ focus, userPosition, positionStale, heading, track }: 
   useEffect(() => {
     if (!focus || !map) return;
     if ("bounds" in focus) map.fitBounds(focus.bounds, { padding: TRACK_PADDING });
-    else map.flyTo(focus);
+    else if (focus.zoom !== undefined) map.flyTo({ center: focus.center, zoom: focus.zoom });
+    else map.flyTo({ center: focus.center }); // no zoom: keep the current one
   }, [focus, map]);
 
   useEffect(() => {
