@@ -3,7 +3,7 @@
 #
 #   PR branch    -> "Blaze Dev" apk-<n>-<sha7>.apk on pre-release pr-<n>, link posted on the PR
 #   next         -> "Blaze Dev" apk-<sha7>.apk      on pre-release dev
-#   tag vX.Y.Z   -> "Blaze"     apk-vX.Y.Z.apk      on release vX.Y.Z
+#   tag vX.Y.Z   -> "Blaze"     apk-vX.Y.Z.apk + aab-vX.Y.Z.aab (Play Store) on release vX.Y.Z
 #
 # Every APK is built by this one workflow, so its run number (the Android versionCode) always goes up.
 
@@ -116,10 +116,34 @@ jobs:
             cp "$unsigned" "$out"
           fi
           echo "APK_PATH=$out" >> "$GITHUB_ENV"
+      # Play Store bundle, prod tags only. Same arm64-only native code as the APK, so Gradle reuses
+      # it. Signed with the same key, which Play uses as the upload key (Play App Signing).
+      - name: Build and sign AAB
+        if: needs.meta.outputs.kind == 'tag'
+        working-directory: apps/mobile/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          rm "$RUNNER_TEMP/release.jks"
+          out="$RUNNER_TEMP/aab-v$APP_VERSION.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "$out"
+          jarsigner -verify "$out" | tail -1
+          echo "AAB_PATH=$out" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.APK_NAME }}
-          path: ${{ env.APK_PATH }}
+          path: |
+            ${{ env.APK_PATH }}
+            ${{ env.AAB_PATH }}
           retention-days: 14
       - name: Publish release
         env:
@@ -134,7 +158,7 @@ jobs:
             # release-please made the release; add the APK to it.
             gh release view "$TAG" > /dev/null 2>&1 \
               || gh release create "$TAG" --verify-tag --title "$TITLE" --generate-notes
-            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release upload "$TAG" "$APK_PATH" "$AAB_PATH" --clobber
             exit 0
           fi
           # pr-<n> and dev are rolling pre-releases that hold only the newest APK. Their tag is
