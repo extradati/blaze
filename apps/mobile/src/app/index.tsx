@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import { AppVersion } from "@/components/AppVersion";
 import { MapButton } from "@/components/MapButton";
 import { requestHeadingPermission } from "@/features/location/heading";
@@ -35,7 +35,8 @@ export default function MapScreen() {
   // Read live location at startup only if there's nothing saved to show (and permission was already given).
   const startCenter = useUserCenter(storageReady && !track && !lastPosition.value);
   const [focus, setFocus] = useState<MapFocus | null>(null);
-  const [busy, setBusy] = useState<"locate" | "track" | null>(null);
+  const [tracking, setTracking] = useState(false);
+  const [busy, setBusy] = useState<"locate" | "track" | "tracking" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const startupDone = useRef(false);
 
@@ -63,10 +64,21 @@ export default function MapScreen() {
     lastPosition.save({ ...freshPosition, savedAt: Date.now() });
   }, [freshPosition]);
 
+  // Tracking: every accepted live fix recenters the map in the foreground. No zoom is
+  // given, so the map keeps whatever zoom it currently has (incl. after a user pinch).
+  // Panning does not stop this: the next accepted fix recenters again.
+  useEffect(() => {
+    if (!tracking || !freshPosition || AppState.currentState === "background") return;
+    setFocus({ center: freshPosition.center });
+  }, [tracking, freshPosition]);
+
   async function onLocate() {
     locateHint.dismiss();
     requestHeadingPermission(); // before any await: iOS Safari only asks from a tap
-    if (follow.following && freshPosition) return setFocus({ center: freshPosition.center, zoom: LOCATE_ZOOM }); // already live: just recenter
+    if (follow.following && freshPosition) {
+      // Already live: just recenter. While tracking, keep the current zoom; otherwise zoom to the position.
+      return setFocus(tracking ? { center: freshPosition.center } : { center: freshPosition.center, zoom: LOCATE_ZOOM });
+    }
     setBusy("locate");
     setError(null);
     try {
@@ -75,9 +87,37 @@ export default function MapScreen() {
       follow.start(pos);
       lastSave.current = Date.now();
       lastPosition.save({ ...pos, savedAt: Date.now() });
-      setFocus({ center: pos.center, zoom: LOCATE_ZOOM });
+      setFocus(tracking ? { center: pos.center } : { center: pos.center, zoom: LOCATE_ZOOM });
     } catch (e) {
       showError(t(locateErrorKey(e)));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onToggleTracking() {
+    if (tracking) {
+      setTracking(false);
+      return;
+    }
+    if (freshPosition) {
+      setTracking(true); // the effect above recenters on the live position, zoom unchanged
+      return;
+    }
+    // No live position yet: request one exactly like the locate button, then start tracking.
+    locateHint.dismiss();
+    requestHeadingPermission(); // before any await: iOS Safari only asks from a tap
+    setBusy("tracking");
+    setError(null);
+    try {
+      const pos = await locate();
+      startupDone.current = true;
+      follow.start(pos);
+      lastSave.current = Date.now();
+      lastPosition.save({ ...pos, savedAt: Date.now() });
+      setTracking(true); // the effect above recenters on the obtained position, zoom unchanged
+    } catch (e) {
+      showError(t(locateErrorKey(e))); // tracking stays off
     } finally {
       setBusy(null);
     }
@@ -106,6 +146,7 @@ export default function MapScreen() {
       {track && <TrackCard track={track} offline={offlineMap} onRemove={() => saveTrack(null)} />}
       <View style={styles.controls}>
         <MapButton icon="route" label={t("track.load")} onPress={onLoadTrack} busy={busy === "track"} />
+        <MapButton icon="navigation" label={t("location.track")} onPress={onToggleTracking} busy={busy === "tracking"} active={tracking} />
         <MapButton icon="my-location" label={t("location.show")} onPress={onLocate} busy={busy === "locate"} />
       </View>
       {locateHint.visible && !error && <Hint text={t("hint.locate")} onClose={locateHint.dismiss} style={styles.hint} />}

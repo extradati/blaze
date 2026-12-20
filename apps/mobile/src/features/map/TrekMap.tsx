@@ -24,7 +24,8 @@ export function TrekMap({ focus, userPosition, positionStale, heading, track }: 
   useEffect(() => {
     if (!focus) return;
     if ("bounds" in focus) camera.current?.fitBounds(focus.bounds, { padding: PAD, duration: 1000 });
-    else camera.current?.flyTo({ ...focus, duration: 1000 });
+    else if (focus.zoom !== undefined) camera.current?.flyTo({ center: focus.center, zoom: focus.zoom, duration: 1000 });
+    else camera.current?.flyTo({ center: focus.center, duration: 1000 }); // no zoom: keep the current one
   }, [focus]);
 
   return (
