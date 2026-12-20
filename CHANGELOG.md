@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/extradati/blaze/compare/v1.2.0...v1.3.0) (2026-12-20)
+
+
+### Features
+
+* **web:** add a privacy policy page ([#20](https://github.com/extradati/blaze/issues/20)) ([d9f77ba](https://github.com/extradati/blaze/commit/d9f77bad8150dbeb109cab2919fe1f9240e02429))
+
 ## [1.2.0](https://github.com/extradati/blaze/compare/v1.1.0...v1.2.0) (2026-12-13)
 
 
