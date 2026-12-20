@@ -112,7 +112,7 @@ CI/CD changes are `ci: ...`, never `fix(ci): ...` (that would make a patch relea
 2. release-please tags `vX.Y.Z` on `next` and creates the GitHub release with the changelog.
 3. Wait for CI on `next` to pass (`gh run list -R extradati/blaze -w CI -b next -L 1`).
 4. Run **Android** and/or **Web deploy** on the **tag `vX.Y.Z`** (not on `next`: that gives a dev build).
-   - Android → "Blaze" `apk-vX.Y.Z.apk` added to release `vX.Y.Z`.
+   - Android → "Blaze" `apk-vX.Y.Z.apk` and `aab-vX.Y.Z.aab` added to release `vX.Y.Z`. The `.aab` is for the Play Store: upload it in Play Console (signed with the same key, Play's upload key).
    - Web deploy → `prod` site, live when the run ends.
 
 Releases: `gh release list -R extradati/blaze`. `v1.0.0` (commit `9af7373`) was tagged by hand before release-please; its APK is named `blaze-v1.0.0.apk`. `v1.0.1` is the first made by release-please.
