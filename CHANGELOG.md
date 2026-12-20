@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/extradati/blaze/compare/v1.4.0...v1.5.0) (2026-12-20)
+
+
+### Features
+
+* **map:** add continuously recentering tracking mode ([#18](https://github.com/extradati/blaze/issues/18)) ([f8dbcd8](https://github.com/extradati/blaze/commit/f8dbcd8e11e7a9ced073462c86708f02d7a1563c))
+
 ## [1.4.0](https://github.com/extradati/blaze/compare/v1.3.0...v1.4.0) (2026-12-20)
 
 
