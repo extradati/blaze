@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/extradati/blaze/compare/v1.3.0...v1.4.0) (2026-12-20)
+
+
+### Features
+
+* new Blaze app icon ([#22](https://github.com/extradati/blaze/issues/22)) ([14dc7ce](https://github.com/extradati/blaze/commit/14dc7ceb9e8fbed7301c9b98ebf644e74ae4026f))
+
 ## [1.3.0](https://github.com/extradati/blaze/compare/v1.2.0...v1.3.0) (2026-12-20)
 
 
