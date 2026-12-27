@@ -5,6 +5,8 @@ Architecture: `docs/architecture.md`. CI/CD: `docs/releasing.md`.
 
 ## Git and PRs
 
+- Before starting a new change, ask which GitHub issue it is for (`gh issue list`), unless the
+  request already names one; "none" is a fine answer. Put `Closes #<n>` in the PR body.
 - Branch from `next`; never push to `next`. One PR = one change: it is squash-merged into one
   commit and one changelog line.
 - PR title = conventional commit, written for the changelog reader:
