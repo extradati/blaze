@@ -1,10 +1,10 @@
 # Play Store listing
 
 ## App name (max 30)
-Blaze – Trekking Maps
+Blaze
 
 ## Short description (max 80)
-Follow your GPX track on a topo map, even with no signal.
+Follow your GPX track on a topo map.
 
 ## Full description (max 4000)
 Blaze shows your hike on a clear topographic map, and keeps working when the signal is gone.
