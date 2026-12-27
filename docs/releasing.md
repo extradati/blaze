@@ -92,6 +92,9 @@ CI/CD changes are `ci: ...`, never `fix(ci): ...` (that would make a patch relea
 | Repo | `ANDROID_KEY_ALIAS` | **variable** | `blaze`. Not a secret on purpose: secret values are masked as `***` in logs, which would mask every "blaze". |
 | Repo | `RELEASE_APP_ID` | variable | App ID of the GitHub App `blaze-release` |
 | Repo | `RELEASE_APP_PRIVATE_KEY` | secret | private key (`.pem`) of that App |
+| Repo | `PLAY_SERVICE_ACCOUNT_JSON` | secret | JSON key of service account `github-play-upload@blaze-play-519016.iam.gserviceaccount.com` (Google Cloud project `blaze-play`, Play Developer API on). In Play Console it may view Blaze and release to testing tracks. |
+| Repo | `PLAY_TRACK` | variable, optional | Play track for tag builds. Default `blaze initial track`. |
+| Repo | `PLAY_LANGUAGE` | variable, optional | language of the release notes, the listing's default language. Default `en-US`. |
 | Env `dev` | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | deploy token of `blaze-web-dev` |
 | Env `prod` | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | deploy token of `blaze-web-prod` |
 
