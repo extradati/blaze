@@ -92,6 +92,9 @@ CI/CD changes are `ci: ...`, never `fix(ci): ...` (that would make a patch relea
 | Repo | `ANDROID_KEY_ALIAS` | **variable** | `blaze`. Not a secret on purpose: secret values are masked as `***` in logs, which would mask every "blaze". |
 | Repo | `RELEASE_APP_ID` | variable | App ID of the GitHub App `blaze-release` |
 | Repo | `RELEASE_APP_PRIVATE_KEY` | secret | private key (`.pem`) of that App |
+| Repo | `PLAY_SERVICE_ACCOUNT_JSON` | secret | JSON key of service account `github-play-upload@blaze-play-519016.iam.gserviceaccount.com` (Google Cloud project `blaze-play`, Play Developer API on). In Play Console it may view Blaze and release to testing tracks. |
+| Repo | `PLAY_TRACK` | variable, optional | Play track for tag builds. Default `blaze initial track`. |
+| Repo | `PLAY_LANGUAGE` | variable, optional | language of the release notes, the listing's default language. Default `en-US`. |
 | Env `dev` | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | deploy token of `blaze-web-dev` |
 | Env `prod` | `AZURE_STATIC_WEB_APPS_API_TOKEN` | secret | deploy token of `blaze-web-prod` |
 
@@ -128,10 +131,9 @@ Releases: `gh release list -R extradati/blaze`. `v1.0.0` (commit `9af7373`) was 
 
 Ship a version to Play:
 
-1. Release to prod as below; run **Android** on the tag.
-2. Download `aab-vX.Y.Z.aab` from release `vX.Y.Z`.
-3. Play Console → Test and release → Closed testing → blaze initial track → **Create new release** → upload the AAB, notes from `CHANGELOG.md` → **Next** → **Save**.
-4. Publishing overview → **Send changes for review**. Managed publishing is on: once Google approves, press **Publish**.
+1. Release to prod as below; run **Android** on the tag. Its last step uploads the AAB to the closed track (`PLAY_TRACK`), with this version's `CHANGELOG.md` entries as release notes, and sends it for review.
+2. Once Google approves (Publishing overview), press **Publish**: managed publishing is on, so nothing reaches testers before that.
+3. If **Upload to Play** failed, the GitHub release still has the AAB: rerun the failed job, or upload it by hand (Closed testing → blaze initial track → **Create new release** → **Next** → **Save**, then **Send changes for review**).
 
 ## Rolling back
 

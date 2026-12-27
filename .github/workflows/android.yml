@@ -4,6 +4,7 @@
 #   PR branch    -> "Blaze Dev" apk-<n>-<sha7>.apk on pre-release pr-<n>, link posted on the PR
 #   next         -> "Blaze Dev" apk-<sha7>.apk      on pre-release dev
 #   tag vX.Y.Z   -> "Blaze"     apk-vX.Y.Z.apk + aab-vX.Y.Z.aab (Play Store) on release vX.Y.Z
+#                                 and the AAB uploaded to the Play closed track (needs PLAY_SERVICE_ACCOUNT_JSON)
 #
 # Every APK is built by this one workflow, so its run number (the Android versionCode) always goes up.
 
@@ -184,3 +185,29 @@ jobs:
           gh pr comment "$PR" --edit-last --create-if-none --body "📱 **Test APK** for \`$APP_VERSION\`: [$APK_NAME]($URL)
 
           Installs as **Blaze Dev**, next to the prod app. Build a new one with: Actions → Android → Run workflow on this branch."
+      # After the GitHub release, so a Play problem never leaves the release without its files.
+      # Release notes: this version's CHANGELOG.md entries, without links (Play allows 500 chars).
+      - name: Release notes for Play
+        if: needs.meta.outputs.kind == 'tag'
+        env:
+          LANG_CODE: ${{ vars.PLAY_LANGUAGE || 'en-US' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          awk -v v="$APP_VERSION" '/^## /{on = index($0, "[" v "]") > 0; next} on && /^\* /' ../../CHANGELOG.md \
+            | sed -E 's/ \(\[[^]]*\]\([^)]*\)\)//g; s/\*\*([^*]*)\*\*/\1/g; s/^\* /• /' \
+            | head -c 500 > "$RUNNER_TEMP/whatsnew/whatsnew-$LANG_CODE"
+          [ -s "$RUNNER_TEMP/whatsnew/whatsnew-$LANG_CODE" ] || echo "Blaze $APP_VERSION" > "$RUNNER_TEMP/whatsnew/whatsnew-$LANG_CODE"
+          cat "$RUNNER_TEMP/whatsnew/whatsnew-$LANG_CODE"
+      # Uploads to the closed track. Managed publishing is on in Play Console: Google reviews it,
+      # then a maintainer presses Publish. See docs/releasing.md (Play Store).
+      - name: Upload to Play
+        if: needs.meta.outputs.kind == 'tag'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: extradati.blaze
+          releaseFiles: ${{ env.AAB_PATH }}
+          track: ${{ vars.PLAY_TRACK || 'blaze initial track' }}
+          status: completed
+          releaseName: ${{ env.APP_VERSION }}
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
