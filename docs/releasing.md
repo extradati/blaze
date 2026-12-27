@@ -131,10 +131,9 @@ Releases: `gh release list -R extradati/blaze`. `v1.0.0` (commit `9af7373`) was 
 
 Ship a version to Play:
 
-1. Release to prod as below; run **Android** on the tag.
-2. Download `aab-vX.Y.Z.aab` from release `vX.Y.Z`.
-3. Play Console → Test and release → Closed testing → blaze initial track → **Create new release** → upload the AAB, notes from `CHANGELOG.md` → **Next** → **Save**.
-4. Publishing overview → **Send changes for review**. Managed publishing is on: once Google approves, press **Publish**.
+1. Release to prod as below; run **Android** on the tag. Its last step uploads the AAB to the closed track (`PLAY_TRACK`), with this version's `CHANGELOG.md` entries as release notes, and sends it for review.
+2. Once Google approves (Publishing overview), press **Publish**: managed publishing is on, so nothing reaches testers before that.
+3. If **Upload to Play** failed, the GitHub release still has the AAB: rerun the failed job, or upload it by hand (Closed testing → blaze initial track → **Create new release** → **Next** → **Save**, then **Send changes for review**).
 
 ## Rolling back
 
