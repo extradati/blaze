@@ -6,7 +6,7 @@ Reference for people and agents. Everything builds and deploys in GitHub Actions
 
 - Repo `extradati/blaze` (public). Only long-lived branch: `next` (protected). Release = tag `vX.Y.Z` on `next`, made by release-please.
 - App code: `apps/mobile` (Expo, web + Android). All build commands run there.
-- Android: APK built with Gradle on `ubuntu-latest` (`expo prebuild` + `gradlew assembleRelease`, arm64-v8a only, ~12 min), signed with `apksigner`, published as a GitHub release.
+- Android: APK built with Gradle on `ubuntu-latest` (`expo prebuild` + `gradlew assembleRelease`, arm64-v8a only, ~12 min), signed with `apksigner`, published as a GitHub release. On `v*` tags also an AAB (`gradlew bundleRelease`) for the Play Store, signed with the same key.
 - Web: `npm run build:web` (`expo export -p web`) → `apps/mobile/dist` → Azure Static Web Apps (one site per environment).
 - Two variants, two apps on one phone (`apps/mobile/app.config.js`): `APP_VARIANT=production` → `extradati.blaze` "Blaze"; anything else → `extradati.blaze.dev` "Blaze Dev".
 - PRs are squash-merged. The PR title becomes the commit on `next`, so it must be a conventional commit (`feat(map): ...`, `fix: ...`, `chore: ...`).
@@ -17,7 +17,7 @@ Reference for people and agents. Everything builds and deploys in GitHub Actions
 |---|---|---|
 | `ci.yml` (CI) | every push, every branch | job `Typecheck and tests`: typecheck + e2e. Builds and deploys nothing. |
 | `pr-title.yml` (PR title) | PR to `next` opened / edited / pushed | job `Conventional PR title` |
-| `android.yml` (Android) | **manual** (`workflow_dispatch`) | APK + GitHub release, see below |
+| `android.yml` (Android) | **manual** (`workflow_dispatch`) | APK (+ AAB on tags) + GitHub release, see below |
 | `deploy-web.yml` (Web deploy) | **manual** (`workflow_dispatch`) | web build + deploy to `dev` or `prod` |
 | `release-please.yml` (Release please) | push to `next` | keeps the release PR open; merging it tags `vX.Y.Z` |
 | `pr-cleanup.yml` (PR cleanup) | PR closed or merged | deletes release + tag `pr-<n>` |
@@ -120,10 +120,26 @@ CI/CD changes are `ci: ...`, never `fix(ci): ...` (that would make a patch relea
 
 Releases: `gh release list -R extradati/blaze`. `v1.0.0` (commit `9af7373`) was tagged by hand before release-please; its APK is named `blaze-v1.0.0.apk`. `v1.0.1` is the first made by release-please.
 
+## Play Store
+
+- App `extradati.blaze` "Blaze" in Play Console, **personal** developer account. Play App Signing is on: Google holds the app signing key; our keystore (`ANDROID_*` secrets) is only the **upload key** (if lost, it can be reset in Play Console).
+- Only prod builds go to Play: the `aab-vX.Y.Z.aab` of a `v*` tag. Its `versionCode` (run number + 100) must be higher than any build already uploaded.
+- Track: closed testing **"blaze initial track"** (the empty "Alpha" track is unused). Testers: email list "Testers"; only accounts on the list can join, through the opt-in link in the track's Testers tab.
+- Production access (personal accounts): at least 12 testers opted in for the last 14 days in a row, then apply in Play Console.
+- Privacy policy: https://blaze.extradati.eu/privacy.html (`apps/mobile/public/privacy.html`). Update it when the app starts using new data or services.
+- Store listing: `store/listing.md`, `store/feature-graphic.png`, `store/icon-512.png`. `node store/render.cjs` (from the repo root) redraws them and the app icons in `apps/mobile/assets`; the feature graphic's source is `store/feature.html`.
+
+Ship a version to Play:
+
+1. Release to prod as below; run **Android** on the tag.
+2. Download `aab-vX.Y.Z.aab` from release `vX.Y.Z`.
+3. Play Console → Test and release → Closed testing → blaze initial track → **Create new release** → upload the AAB, notes from `CHANGELOG.md` → **Next** → **Save**.
+4. Publishing overview → **Send changes for review**. Managed publishing is on: once Google approves, press **Publish**.
+
 ## Rolling back
 
 - Web: run **Web deploy** on the older tag. Any `vX.Y.Z` tag can be deployed again at any time.
-- Android: phones only install a higher `versionCode`, so an old APK can't replace a newer one. Run **Android** on the older tag again (new run = higher `versionCode`), or release a fix.
+- Android: phones only install a higher `versionCode`, so an old APK can't replace a newer one. Run **Android** on the older tag again (new run = higher `versionCode`), or release a fix. Same on Play: upload that new AAB.
 
 ## Known quirks
 
