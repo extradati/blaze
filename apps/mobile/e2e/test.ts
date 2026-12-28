@@ -5,8 +5,11 @@ import { readFileSync } from "node:fs";
 // (repeated runs got HTTP 429). Tests can still add page.route() for special tiles; page routes win.
 const tile = readFileSync(`${__dirname}/fixtures/tile.png`);
 
-export const test = base.extend({
-  context: async ({ context }, use) => {
+// Tests start with the welcome screen already seen; `test.use({ firstLaunch: true })` starts like a new install.
+export const test = base.extend<{ firstLaunch: boolean }>({
+  firstLaunch: [false, { option: true }],
+  context: async ({ context, firstLaunch }, use) => {
+    if (!firstLaunch) await context.addInitScript(() => localStorage.setItem("onboarding.seen", "true"));
     let offline = false;
     const setOffline = context.setOffline.bind(context);
     context.setOffline = (v) => ((offline = v), setOffline(v));
