@@ -1,7 +1,7 @@
 export const en = {
   location: {
     show: "Show my location",
-    track: "Track my location",
+    track: "Follow my location",
     denied: "Location permission denied",
     failed: "Could not get your location",
     unavailable: "Your device could not determine its position. Check that Wi-Fi or GPS is on.",
@@ -30,8 +30,25 @@ export const en = {
     hours: "{{count}} h ago",
     days: "{{count}} d ago",
   },
-  hint: {
-    locate: "Tap to see where you are",
-    close: "Close hint",
+  welcome: {
+    title: "Welcome to Blaze",
+    intro: "Follow your GPX track on a topo map.",
+    track: "Load the GPX file of your hike and see it on the map.",
+    offline: "The map along your track is saved on your device, so it works with no signal.",
+    position: "See where you are and which way you are facing.",
+    privacy: "No account. No ads. Your location never leaves your device.",
+    start: "Show me how",
+    skip: "Skip",
+    open: "Help",
+  },
+  tour: {
+    count: "{{step}} of {{total}}",
+    locate: "Tap to see where you are.",
+    follow: "Tap to keep the map centered on you while you walk.",
+    unfollow: "The map now follows you. Tap again to stop.",
+    load: "Tap to open the GPX file of your hike. No file yet? You can do this later.",
+    next: "Next",
+    skip: "Skip tour",
+    done: "Done",
   },
 };

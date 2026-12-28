@@ -105,7 +105,7 @@ export function TrekMap({ focus, userPosition, positionStale, heading, track }: 
         data-user-location-stale={positionStale ? "true" : undefined}
         data-user-heading={!positionStale && userPosition && heading !== null ? heading : undefined}
         data-track-points={track?.segments.reduce((n, s) => n + s.length, 0)}
-        style={{ position: "absolute", inset: 0 }}
+        style={{ position: "absolute", inset: 0, zIndex: 0 }} // zIndex: keeps the map's own buttons below the welcome screen and tour
       />
     </>
   );
