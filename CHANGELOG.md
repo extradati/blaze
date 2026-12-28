@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/extradati/blaze/compare/v1.5.0...v1.6.0) (2026-12-28)
+
+
+### Features
+
+* add a welcome screen and a guided tour of the map buttons ([#32](https://github.com/extradati/blaze/issues/32)) ([981b6af](https://github.com/extradati/blaze/commit/981b6afcc58523f75351c3243fb18a11d4e540ca))
+
 ## [1.5.0](https://github.com/extradati/blaze/compare/v1.4.0...v1.5.0) (2026-12-20)
 
 
